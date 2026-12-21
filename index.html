@@ -1,1 +1,102 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Horror TikTok LIVE</title>
+<script src="/socket.io/socket.io.js"></script>
+<style>
+body{background:#080808;color:white;text-align:center;font-family:Arial}
+h1{color:red}
+canvas{width:100%;max-width:700px;background:#171717;border:2px solid #555}
+button{padding:12px;margin:5px;border-radius:8px}
+#log{height:100px;overflow:auto;background:#222;padding:8px}
+</style>
+</head>
+<body>
+<h1>👻 AI HORROR LIVE</h1>
+<p>หนีผีออกจากบ้านร้าง</p>
+<canvas id="game" width="700" height="400"></canvas>
+<br>
+<button onclick="move(-30)">⬅️ ซ้าย</button>
+<button onclick="move(30)">➡️ ขวา</button>
+<button onclick="run()">🏃 วิ่ง</button>
+<button onclick="hide()">🙈 ซ่อน</button>
+<p id="status">กำลังเอาชีวิตรอด...</p>
+<div id="log">ระบบเกมเริ่มทำงาน</div>
 
+<script>
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+let player=100;
+let ghost=600;
+let hiding=false;
+let gameover=false;
+let score=0;
+
+function log(t){
+ document.getElementById("log").innerHTML=t+"<br>"+document.getElementById("log").innerHTML;
+}
+function move(n){
+ if(!gameover&&!hiding)player=Math.max(20,Math.min(660,player+n));
+}
+function run(){move(70)}
+function hide(){
+ hiding=!hiding;
+ log(hiding?"🙈 หลบซ่อนแล้ว":"🚶 ออกจากที่ซ่อน");
+}
+function draw(){
+ ctx.fillStyle="#101010";
+ ctx.fillRect(0,0,700,400);
+
+ ctx.fillStyle="#302020";
+ ctx.fillRect(0,300,700,100);
+
+ // บ้านร้าง
+ ctx.fillStyle="#333";
+ ctx.fillRect(220,80,260,220);
+ ctx.fillStyle="#090909";
+ ctx.fillRect(300,150,100,150);
+
+ // ตัวละคร
+ ctx.font="42px Arial";
+ ctx.fillText(hiding?"🫣":"🧍",player,290);
+
+ // ผี
+ ctx.fillText("👻",ghost,290);
+
+ if(!hiding&&!gameover)ghost-=0.35;
+
+ if(ghost-player<40&&!hiding){
+  gameover=true;
+  document.getElementById("status").innerText="👻 ผีจับคุณได้แล้ว!";
+ }
+
+ if(!gameover){
+  requestAnimationFrame(draw);
+ }else{
+  ctx.fillStyle="red";
+  ctx.font="35px Arial";
+  ctx.fillText("GAME OVER",245,200);
+ }
+}
+draw();
+
+const socket=io();
+
+socket.on("chat-event",d=>{
+ const t=typeof d==="string"?d:(d.comment||d.message||"");
+ log("💬 "+t);
+ if(t.includes("ซ้าย"))move(-30);
+ if(t.includes("ขวา"))move(30);
+ if(t.includes("วิ่ง"))run();
+ if(t.includes("ซ่อน"))hide();
+});
+
+socket.on("gift-event",d=>{
+ log("🎁 ผู้ชมส่งของขวัญ!");
+ ghost=Math.max(player+40,ghost-50);
+});
+</script>
+</body>
+</html>
