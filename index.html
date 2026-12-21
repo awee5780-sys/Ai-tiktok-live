@@ -6,97 +6,265 @@
 <title>AI Horror TikTok LIVE</title>
 <script src="/socket.io/socket.io.js"></script>
 <style>
-body{background:#080808;color:white;text-align:center;font-family:Arial}
-h1{color:red}
-canvas{width:100%;max-width:700px;background:#171717;border:2px solid #555}
-button{padding:12px;margin:5px;border-radius:8px}
-#log{height:100px;overflow:auto;background:#222;padding:8px}
+*{box-sizing:border-box}
+body{
+ background:#080808;color:white;text-align:center;
+ font-family:Arial,sans-serif;margin:0;padding:15px
+}
+h1{color:#ff2525;text-shadow:0 0 12px red}
+.box{
+ max-width:700px;margin:12px auto;padding:12px;
+ background:#191919;border:1px solid #444;border-radius:12px
+}
+input{
+ padding:12px;width:65%;max-width:280px;
+ border-radius:7px;border:0;font-size:16px
+}
+button{
+ padding:12px;margin:5px;border:0;border-radius:8px;
+ background:#333;color:white;font-size:15px;cursor:pointer
+}
+button:active{background:#a00000}
+.connect{background:#087b39}
+.disconnect{background:#9b2020}
+canvas{
+ display:block;width:100%;height:auto;max-width:700px;margin:0 auto;
+ background:#171717;border:2px solid #555;border-radius:8px
+}
+#log{
+ height:130px;overflow:auto;background:#101010;
+ padding:10px;text-align:left;border-radius:8px;
+ font-size:14px;line-height:1.7
+}
+#status{color:#ffcf55}
+.stats{font-size:17px;color:#7dff9b}
 </style>
 </head>
 <body>
+
 <h1>👻 AI HORROR LIVE</h1>
 <p>หนีผีออกจากบ้านร้าง</p>
-<canvas id="game" width="700" height="400"></canvas>
-<br>
-<button onclick="move(-30)">⬅️ ซ้าย</button>
-<button onclick="move(30)">➡️ ขวา</button>
-<button onclick="run()">🏃 วิ่ง</button>
-<button onclick="hide()">🙈 ซ่อน</button>
-<p id="status">กำลังเอาชีวิตรอด...</p>
-<div id="log">ระบบเกมเริ่มทำงาน</div>
+
+<div class="box">
+ <h3>📡 เชื่อมต่อ TikTok LIVE</h3>
+ <input id="username" value="treating21" placeholder="ชื่อบัญชี TikTok" autocomplete="off">
+ <br>
+ <button class="connect" onclick="connectLive()">เชื่อมต่อ LIVE</button>
+ <button class="disconnect" onclick="disconnectLive()">ตัดการเชื่อมต่อ</button>
+ <p id="liveStatus">⚪ ยังไม่ได้เชื่อมต่อ</p>
+</div>
+
+<div class="box">
+ <canvas id="game" width="700" height="400"></canvas>
+ <p class="stats">
+  คะแนน: <span id="score">0</span>
+  | เวลา: <span id="time">0</span> วินาที
+ </p>
+ <p id="status">กดเริ่มเกมเพื่อเอาชีวิตรอด</p>
+ <button class="connect" onclick="startGame()">▶️ เริ่มเกม / เล่นใหม่</button>
+ <br>
+ <button onclick="move(-40)">⬅️ ซ้าย</button>
+ <button onclick="move(40)">➡️ ขวา</button>
+ <button onclick="run()">🏃 วิ่ง</button>
+ <button onclick="hide()">🙈 ซ่อน</button>
+</div>
+
+<div class="box">
+ <h3>💬 ข้อความจากผู้ชม LIVE</h3>
+ <div id="log">ระบบเกมพร้อมทำงาน</div>
+</div>
 
 <script>
+const socket=io();
 const canvas=document.getElementById("game");
 const ctx=canvas.getContext("2d");
-let player=100;
-let ghost=600;
-let hiding=false;
-let gameover=false;
-let score=0;
 
-function log(t){
- document.getElementById("log").innerHTML=t+"<br>"+document.getElementById("log").innerHTML;
+let player=90;
+let ghost=620;
+let hiding=false;
+let gameover=true;
+let hasStarted=false;
+let score=0;
+let seconds=0;
+let ghostSpeed=0.35;
+let hideTime=0;
+let timer=null;
+let animation=null;
+
+function log(message){
+ const box=document.getElementById("log");
+ const line=document.createElement("div");
+ line.textContent=message;
+ box.prepend(line);
+ while(box.children.length>35){
+  box.removeChild(box.lastChild);
+ }
 }
-function move(n){
- if(!gameover&&!hiding)player=Math.max(20,Math.min(660,player+n));
+
+function connectLive(){
+ const username=document.getElementById("username").value.trim();
+ if(!username){
+  log("กรุณาใส่ชื่อบัญชี TikTok");
+  return;
+ }
+ socket.emit("connect-live",{username});
+ log("กำลังเชื่อมต่อ LIVE...");
 }
-function run(){move(70)}
+
+function disconnectLive(){
+ socket.emit("disconnect-live");
+}
+
+socket.on("status",data=>{
+ const status=data||{};
+ const el=document.getElementById("liveStatus");
+ if(status.connected){
+  el.textContent="🟢 เชื่อมต่อแล้ว: @"+status.username;
+ }else{
+  el.textContent="⚪ ยังไม่ได้เชื่อมต่อ";
+ }
+});
+
+socket.on("notice",message=>{
+ log("📢 "+message);
+});
+
+function move(amount){
+ if(!gameover&&!hiding){
+  player=Math.max(20,Math.min(650,player+amount));
+ }
+}
+
+function run(){
+ if(!gameover&&!hiding){
+  move(80);
+  log("🏃 ตัวละครวิ่ง!");
+ }
+}
+
 function hide(){
+ if(gameover)return;
  hiding=!hiding;
+ hideTime=hiding?Date.now():0;
  log(hiding?"🙈 หลบซ่อนแล้ว":"🚶 ออกจากที่ซ่อน");
 }
+
+socket.on("chat-event",data=>{
+ const message=typeof data==="string"
+  ?data:(data?.text||data?.comment||data?.message||"");
+ const user=(typeof data==="object"&&data?.user)||"ผู้ชม";
+
+ if(!message)return;
+
+ log("💬 "+user+": "+message);
+
+ if(message.includes("ซ้าย"))move(-40);
+ if(message.includes("ขวา"))move(40);
+ if(message.includes("วิ่ง"))run();
+ if(message.includes("ซ่อน"))hide();
+});
+
+socket.on("gift-event",data=>{
+ const user=data?.user||"ผู้ชม";
+ const gift=data?.gift||"ของขวัญ";
+ const count=Math.max(1,Number(data?.count)||1);
+
+ ghostSpeed=Math.min(4,ghostSpeed+0.25*count);
+ log("🎁 "+user+" ส่ง "+gift+" x"+count+" ผีเร็วขึ้นแล้ว!");
+});
+
+function startGame(){
+ if(animation)cancelAnimationFrame(animation);
+ if(timer)clearInterval(timer);
+
+ player=90;
+ ghost=620;
+ hiding=false;
+ hideTime=0;
+ gameover=false;
+ hasStarted=true;
+ score=0;
+ seconds=0;
+ ghostSpeed=0.35;
+
+ document.getElementById("score").textContent=score;
+ document.getElementById("time").textContent=seconds;
+ document.getElementById("status").textContent="🏃 หนีผีให้รอด!";
+ log("🎮 เริ่มเกมใหม่แล้ว");
+
+ timer=setInterval(()=>{
+  if(!gameover){
+   seconds++;
+   score+=10;
+   document.getElementById("time").textContent=seconds;
+   document.getElementById("score").textContent=score;
+  }
+ },1000);
+
+ animate();
+}
+
 function draw(){
+ ctx.clearRect(0,0,700,400);
+
  ctx.fillStyle="#101010";
  ctx.fillRect(0,0,700,400);
 
  ctx.fillStyle="#302020";
  ctx.fillRect(0,300,700,100);
 
- // บ้านร้าง
  ctx.fillStyle="#333";
  ctx.fillRect(220,80,260,220);
  ctx.fillStyle="#090909";
  ctx.fillRect(300,150,100,150);
 
- // ตัวละคร
+ ctx.fillStyle="#6b2929";
+ ctx.fillRect(240,110,45,45);
+ ctx.fillRect(415,110,45,45);
+
  ctx.font="42px Arial";
  ctx.fillText(hiding?"🫣":"🧍",player,290);
-
- // ผี
  ctx.fillText("👻",ghost,290);
 
- if(!hiding&&!gameover)ghost-=0.35;
-
- if(ghost-player<40&&!hiding){
-  gameover=true;
-  document.getElementById("status").innerText="👻 ผีจับคุณได้แล้ว!";
- }
-
- if(!gameover){
-  requestAnimationFrame(draw);
- }else{
-  ctx.fillStyle="red";
-  ctx.font="35px Arial";
-  ctx.fillText("GAME OVER",245,200);
+ if(hasStarted&&gameover){
+  ctx.fillStyle="rgba(0,0,0,0.65)";
+  ctx.fillRect(0,0,700,400);
+  ctx.fillStyle="#ff2525";
+  ctx.font="bold 35px Arial";
+  ctx.textAlign="center";
+  ctx.fillText("GAME OVER",350,200);
+  ctx.textAlign="start";
  }
 }
+
+function animate(){
+ if(gameover)return;
+
+ if(hiding){
+  if(Date.now()-hideTime>=5000){
+   hiding=false;
+   hideTime=0;
+   log("⏰ หมดเวลาซ่อนแล้ว!");
+  }
+ }else{
+  ghost-=ghostSpeed;
+ }
+
+ if(Math.abs(ghost-player)<38&&!hiding){
+  gameover=true;
+  clearInterval(timer);
+  document.getElementById("status").textContent=
+   "👻 ผีจับคุณได้แล้ว! คะแนน "+score;
+  log("💀 GAME OVER");
+ }
+
+ draw();
+ if(!gameover){
+  animation=requestAnimationFrame(animate);
+ }
+}
+
 draw();
-
-const socket=io();
-
-socket.on("chat-event",d=>{
- const t=typeof d==="string"?d:(d.comment||d.message||"");
- log("💬 "+t);
- if(t.includes("ซ้าย"))move(-30);
- if(t.includes("ขวา"))move(30);
- if(t.includes("วิ่ง"))run();
- if(t.includes("ซ่อน"))hide();
-});
-
-socket.on("gift-event",d=>{
- log("🎁 ผู้ชมส่งของขวัญ!");
- ghost=Math.max(player+40,ghost-50);
-});
 </script>
 </body>
 </html>
